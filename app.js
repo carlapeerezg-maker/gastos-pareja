@@ -1,6 +1,7 @@
 // ── CONFIG ──────────────────────────────────────────────
 const PASSWORD = "789619";
-const STORAGE_KEY_PREFIX = "gastos_pareja_";
+const SUPABASE_URL = "https://gwmzznbfccbpeuvvgrpt.supabase.co";
+const SUPABASE_KEY = "sb_publishable_7Jcaz6hS79hSRpDQmPYZbw_pAvzrygg";
 const DEFAULT_CATS = ["Alimentación","Transporte","Hogar","Ocio","Salud","Ropa","Restaurantes","Viajes","Suscripciones","Otros"];
 const MONTHS = ["Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"];
 const CAT_COLORS = {
@@ -43,28 +44,55 @@ if (sessionStorage.getItem("auth") === "1") {
   init();
 }
 
-// ── STORAGE (localStorage — compartido en mismo dispositivo) ──
-function storageKey(y, m) { return `${STORAGE_KEY_PREFIX}${y}_${m}`; }
+// ── SUPABASE API ─────────────────────────────────────────
+const headers = {
+  "Content-Type": "application/json",
+  "apikey": SUPABASE_KEY,
+  "Authorization": `Bearer ${SUPABASE_KEY}`
+};
 
-function loadData(y, m) {
-  const raw = localStorage.getItem(storageKey(y, m));
-  if (raw) return JSON.parse(raw);
+async function loadData(y, m) {
+  setSyncStatus("Sincronizando...");
+  try {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/gastos?year=eq.${y}&month=eq.${m}&select=*`, { headers });
+    const rows = await res.json();
+    if (rows && rows.length > 0) return rows[0].data;
+  } catch(e) { setSyncStatus("Error de conexión"); }
+
   // Copy config from prev month
   let pm = m - 1, py = y;
   if (pm < 0) { pm = 11; py--; }
-  const prev = localStorage.getItem(storageKey(py, pm));
-  const prevData = prev ? JSON.parse(prev) : null;
-  return {
-    incomes: prevData?.incomes ?? "",
-    savingsGoal: prevData?.savingsGoal ?? "",
-    categories: prevData?.categories ?? [...DEFAULT_CATS],
-    expenses: []
-  };
+  try {
+    const res2 = await fetch(`${SUPABASE_URL}/rest/v1/gastos?year=eq.${py}&month=eq.${pm}&select=*`, { headers });
+    const rows2 = await res2.json();
+    if (rows2 && rows2.length > 0) {
+      const prev = rows2[0].data;
+      return { incomes: prev.incomes ?? "", savingsGoal: prev.savingsGoal ?? "", categories: prev.categories ?? [...DEFAULT_CATS], expenses: [] };
+    }
+  } catch(e) {}
+
+  return { incomes: "", savingsGoal: "", categories: [...DEFAULT_CATS], expenses: [] };
 }
 
-function saveData() {
-  localStorage.setItem(storageKey(curYear, curMonth), JSON.stringify(data));
-  setSyncStatus("Guardado ✓");
+async function saveData() {
+  setSyncStatus("Guardando...");
+  try {
+    // Check if row exists
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/gastos?year=eq.${curYear}&month=eq.${curMonth}&select=id`, { headers });
+    const rows = await res.json();
+    if (rows && rows.length > 0) {
+      await fetch(`${SUPABASE_URL}/rest/v1/gastos?year=eq.${curYear}&month=eq.${curMonth}`, {
+        method: "PATCH", headers: { ...headers, "Prefer": "return=minimal" },
+        body: JSON.stringify({ data, updated_at: new Date().toISOString() })
+      });
+    } else {
+      await fetch(`${SUPABASE_URL}/rest/v1/gastos`, {
+        method: "POST", headers: { ...headers, "Prefer": "return=minimal" },
+        body: JSON.stringify({ year: curYear, month: curMonth, data })
+      });
+    }
+    setSyncStatus("Sincronizado ✓");
+  } catch(e) { setSyncStatus("Error al guardar"); }
 }
 
 function setSyncStatus(msg) {
@@ -72,8 +100,8 @@ function setSyncStatus(msg) {
 }
 
 // ── INIT ─────────────────────────────────────────────────
-function init() {
-  data = loadData(curYear, curMonth);
+async function init() {
+  data = await loadData(curYear, curMonth);
   renderAll();
 }
 
@@ -88,12 +116,12 @@ function renderAll() {
 }
 
 // ── NAVIGATION ───────────────────────────────────────────
-function changeMonth(dir) {
+async function changeMonth(dir) {
   curMonth += dir;
   if (curMonth > 11) { curMonth = 0; curYear++; }
   if (curMonth < 0) { curMonth = 11; curYear--; }
   cancelEdit();
-  data = loadData(curYear, curMonth);
+  data = await loadData(curYear, curMonth);
   renderAll();
 }
 
