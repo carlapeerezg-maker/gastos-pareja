@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>💰 Gastos en Pareja</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="login-screen" class="login-wrap">
+    <div class="login-box">
+      <div class="login-title">💰 Gastos en Pareja</div>
+      <p class="login-sub">Introduce la contraseña para entrar</p>
+      <input id="pwd-input" type="password" placeholder="Contraseña" class="input" />
+      <button onclick="checkLogin()" class="btn btn-primary" style="width:100%;margin-top:12px">Entrar</button>
+      <div id="login-error" class="error-msg" style="display:none">Contraseña incorrecta</div>
+    </div>
+  </div>
+
+  <div id="app" style="display:none">
+    <div class="wrap">
+      <div class="header">
+        <div class="title">💰 Gastos en Pareja</div>
+        <div class="subtitle" id="sync-status">Sincronizando...</div>
+      </div>
+
+      <div class="nav">
+        <button class="nav-btn" onclick="changeMonth(-1)">‹</button>
+        <span class="month-label" id="month-label"></span>
+        <button class="nav-btn" onclick="changeMonth(1)">›</button>
+      </div>
+
+      <div class="tabs">
+        <button class="tab active" onclick="setTab('gastos', this)">Gastos</button>
+        <button class="tab" onclick="setTab('resumen', this)">Resumen</button>
+        <button class="tab" onclick="setTab('categorias', this)">Categorías</button>
+        <button class="tab" onclick="setTab('ajustes', this)">Ajustes</button>
+      </div>
+
+      <!-- GASTOS -->
+      <div id="tab-gastos">
+        <div class="card">
+          <div class="card-title" id="form-title">➕ Añadir gasto</div>
+          <label class="label">Descripción</label>
+          <input id="f-desc" class="input" placeholder="Ej: Mercadona" />
+          <div class="row">
+            <div style="flex:1">
+              <label class="label">Importe (€)</label>
+              <input id="f-amount" class="input" type="number" min="0" step="0.01" placeholder="0.00" />
+            </div>
+            <div style="flex:1">
+              <label class="label">Categoría</label>
+              <select id="f-cat" class="input"></select>
+            </div>
+          </div>
+          <div class="row" style="margin-top:10px">
+            <button class="btn btn-primary" onclick="handleAddOrEdit()" style="flex:1" id="form-btn">Añadir gasto</button>
+            <button class="btn btn-gray" onclick="cancelEdit()" id="cancel-btn" style="display:none;flex:1">Cancelar</button>
+          </div>
+        </div>
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+            <span class="card-title" style="margin:0">📋 Gastos del mes</span>
+            <span id="total-exp" style="font-weight:700"></span>
+          </div>
+          <div id="expense-list"></div>
+        </div>
+      </div>
+
+      <!-- RESUMEN -->
+      <div id="tab-resumen" style="display:none">
+        <div class="card">
+          <div class="card-title">📊 Resumen del mes</div>
+          <div class="stat-row"><span class="stat-label">Ingresos</span><span id="r-income" class="stat-val"></span></div>
+          <div class="stat-row"><span class="stat-label">Gastos totales</span><span id="r-expenses" class="stat-val" style="color:#ef4444"></span></div>
+          <div style="border-top:1px solid #f1f5f9;margin-top:4px;padding-top:8px">
+            <div class="stat-row"><span class="stat-label">Ahorro real</span><span id="r-savings" class="stat-val"></span></div>
+          </div>
+        </div>
+        <div class="card" id="goal-card" style="display:none">
+          <div class="card-title">🎯 Objetivo de ahorro</div>
+          <div class="stat-row"><span class="stat-label">Meta</span><span id="r-goal" class="stat-val"></span></div>
+          <div class="progress-wrap"><div id="progress-bar" class="progress-bar"></div></div>
+          <div id="progress-label" style="text-align:center;font-size:12px;font-weight:700;margin-top:4px"></div>
+        </div>
+        <div class="card" id="cat-summary-card" style="display:none">
+          <div class="card-title">Por categoría</div>
+          <div id="cat-summary-list"></div>
+        </div>
+        <button class="btn btn-primary" style="width:100%;margin-top:4px" onclick="generatePDF()">📄 Descargar resumen</button>
+      </div>
+
+      <!-- CATEGORÍAS -->
+      <div id="tab-categorias" style="display:none">
+        <div class="card">
+          <div class="card-title">🏷️ Categorías</div>
+          <div id="cat-list"></div>
+          <div style="margin-top:14px" id="cat-add-wrap">
+            <button class="btn btn-primary" style="width:100%" onclick="showCatInput()">+ Nueva categoría</button>
+          </div>
+          <div id="cat-input-wrap" style="display:none">
+            <div class="row">
+              <input id="new-cat-input" class="input" placeholder="Nombre de categoría" style="flex:1" />
+              <button class="btn btn-primary" onclick="addCat()">Añadir</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- AJUSTES -->
+      <div id="tab-ajustes" style="display:none">
+        <div class="card">
+          <div class="card-title">⚙️ Ajustes del mes</div>
+          <label class="label">Ingresos mensuales (€)</label>
+          <input id="a-income" class="input" type="number" min="0" step="0.01" placeholder="Ej: 3000" oninput="saveSettings()" />
+          <label class="label" style="margin-top:10px">Objetivo de ahorro (€)</label>
+          <input id="a-goal" class="input" type="number" min="0" step="0.01" placeholder="Ej: 500" oninput="saveSettings()" />
+          <div style="font-size:12px;color:#94a3b8;text-align:center;margin-top:14px">
+            Estos datos se copian automáticamente al mes siguiente 💡
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-title">🔒 Sesión</div>
+          <button class="btn btn-gray" style="width:100%" onclick="logout()">Cerrar sesión</button>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <div id="toast" class="toast" style="display:none"></div>
+  <div id="modal" class="modal" style="display:none">
+    <div class="modal-box">
+      <div id="modal-text" style="font-size:15px;font-weight:700;margin-bottom:8px"></div>
+      <div id="modal-sub" style="font-size:13px;color:#64748b;margin-bottom:18px"></div>
+      <div class="row">
+        <button class="btn btn-red" id="modal-confirm">Eliminar</button>
+        <button class="btn btn-gray" onclick="closeModal()">Cancelar</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
